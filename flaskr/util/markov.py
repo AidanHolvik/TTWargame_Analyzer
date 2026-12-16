@@ -3,6 +3,8 @@ from numpy import ndarray
 from scipy.fft import rfft, irfft, next_fast_len
 from abc import ABC, abstractmethod
 
+from flaskr.util.strategies import AttackStageStrategy
+
 
 # Classes for representing a Markov tree
 class AbstractNode(ABC):
@@ -93,3 +95,50 @@ class DamageNode(AbstractNode):
 class MarkovTree:
     def __init__(self, weapon: dict, defender: dict):
         self.core_attacks = weapon["attacks"]
+
+class AttackStage:
+    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False):
+        self._next_stage = None
+        self._core_node = Node()
+        self._reroll_node = Node()
+        self._fail_node = Node()
+        self._crit_node = Node()
+
+        self._strategy = strategy
+        self._extra_die = extra_die
+    
+    @property
+    def next_stage(self) -> AttackStage | None:
+        return self._next_stage
+    
+    @next_stage.setter
+    def next_stage(self, value: AttackStage | None):
+        self._next_stage = value
+    
+    @property
+    def core_node(self) -> Node:
+        return self._core_node
+
+    @property
+    def reroll_node(self) -> Node:
+        return self._reroll_node
+
+    @property
+    def fail_node(self) -> Node:
+        return self._fail_node
+
+    @property
+    def crit_node(self) -> Node:
+        return self._crit_node
+
+    @property
+    def extra_die(self) -> bool:
+        return self._extra_die
+    
+    @property
+    def strategy(self) -> AttackStageStrategy:
+        return self._strategy
+    
+    @strategy.setter
+    def strategy(self, value: AttackStageStrategy):
+        self._strategy = value
