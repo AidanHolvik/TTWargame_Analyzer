@@ -27,6 +27,9 @@ class AttackStageStrategy:
         self._on_success_strategies = None
         self._on_fail_strategies = None
 
+        self._success_odds = -1.0
+        self._crit_odds = -1.0
+
     # Properties
     @property
     def crit_odds_strategies(self):
@@ -72,15 +75,21 @@ class AttackStageStrategy:
     def crit_odds(self, data) -> float: # maybe different return type
         if self.crit_odds_strategies is None:
             return 0.0
-        return self._crit_odds_strategies.execute(data)
+        self._crit_odds = self._crit_odds_strategies.execute(data)
+        return self._crit_odds
     
     def success_odds(self, data) -> float:
         if self.success_odds_strategies is None:
             return 0.0
-        return self._success_odds_strategies.execute(data)
+        self._success_odds = self._success_odds_strategies.execute(data)
+        return self._success_odds
 
     def fail_odds(self, critData, successData) -> float:
-        return 1.0 - (self.success_odds(successData) + self.crit_odds(critData))
+        if self._crit_odds < 0:
+            self._crit_odds = self.crit_odds(critData)
+        if self._success_odds < 0:
+            self._success_odds = self.success_odds(successData)
+        return 1.0 - (self._success_odds + self._crit_odds)
 
     def on_crit(self, data):
         if self.on_crit_strategies is None:
@@ -109,7 +118,6 @@ class SuccessOddsStrategies(ValueStrategy):
         self._roll_modifier_strategies = []
         self._apply_modifiers_strategy = None
         self._result_cap_strategy = None
-
 
     # Properties
     @property
@@ -183,13 +191,19 @@ class SuccessOddsStrategies(ValueStrategy):
     # Other Methods
     def execute(self, node, ignore_negative_stat_mods=False, ignore_negative_roll_mods=False):
         raise NotImplementedError(self.__class__.__name__ + " must implement execute(self, node, ...)")
+        # use base_odds_strategy to get initial success roll requirement
+        # use calculate_modifiers to get stat_modifier and roll_modifier
+        # use apply_modifiers_strategy to cap modifiers as necessary
+        # use result_cap_strategy to constrain the final result within allowed limits
 
     def calculate_modifiers(self):
         raise NotImplementedError(self.__class__.__name__ + " must implement calculate_modifiers()")
+        # for each strategy in stat_modifier_strategies, apply it to calculate stat_modifier, ignoring negative modifiers if ignore_negative_stat_mods is True
+        # for each strategy in roll_modifier_strategies, apply it to calculate roll_modifier, ignoring negative modifiers if ignore_negative_roll_mods is True
 
 class CritOddsStrategies(ValueStrategy):
     def __init__(self):
-        self._base_odds_strategy = None
+        self._base_odds_strategy = BaseRollThreshold(6)
         self._conditional_odds_strategy = None
 
     # Properties
@@ -269,3 +283,16 @@ class OnCritStrategies:
             results.append(strategy.execute(data))
         return results
 
+
+# Strategy implementations
+
+
+# ValueStrategy implementations
+class BaseRollThreshold(ValueStrategy):
+    def __init__(self, value: int):
+        self._value = value
+
+    def execute(self, **data):
+        return self._value
+
+# ConditionalValueStrategy implementations
