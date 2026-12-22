@@ -8,6 +8,15 @@ from .abilities import WeaponAbilityKeyworded, WeaponAbilityType, ModelAbilityTy
 from copy import deepcopy
 
 
+# TODO: create decorators for abilities to modify attack sequences?
+# TODO: Use template method pattern for implementing abilities?
+# TODO: use bridge pattern for Nodes/SubTrees?
+# TODO: use builder pattern for constructing complex attack sequences?
+
+# IDEA: each node child is either a Node or a SubTree.
+#   If node, do normal calculations.
+#   If subtree, generate new damage distribution for subtree to be added to main sequence damage.
+
 class UnitAttackSequence:
     # def __init__(self, weapons: dict[int, Weapon], defender: Model):
     def __init__(self, weapons: dict, defender: dict):
@@ -43,6 +52,7 @@ class UnitAttackSequence:
                 total[i] = 0.0
 
         return deepcopy(total.tolist())
+
             
 
 
@@ -152,7 +162,7 @@ class WeaponAttackSequence:
         return pmf
 
     # Returns the PMF of the damage dealt by an individual die after going through the entire attack sequence
-    def __damage_per_attack(self, skip_hit_roll: bool = True) -> ndarray:
+    def __damage_per_attack(self) -> ndarray:
         hit_roll = Node(self.weapon["damage"])
         wound_roll = Node(self.weapon["damage"])
         save_roll = Node(self.weapon["damage"])

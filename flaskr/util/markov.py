@@ -92,16 +92,19 @@ class DamageNode(AbstractNode):
         damage[0] = probability
         return damage
 
-class MarkovTree:
-    def __init__(self, weapon: dict, defender: dict):
-        self.core_attacks = weapon["attacks"]
+# class MarkovTree:
+#     def __init__(self, weapon: dict, defender: dict):
+#         self.core_attacks = weapon["attacks"]
 
 class AttackStage:
-    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False):
+    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False, sequence_fail_node: Node | None = None):
         self._next_stage = None
-        self._core_node = Node()
+        self._branch_stage = None
+        self._sequence_fail_node = sequence_fail_node
+        self._roll_node = Node()
         self._reroll_node = Node()
         self._fail_node = Node()
+        self._success_node = Node()
         self._crit_node = Node()
 
         self._strategy = strategy
@@ -116,8 +119,28 @@ class AttackStage:
         self._next_stage = value
     
     @property
-    def core_node(self) -> Node:
-        return self._core_node
+    def branch_stage(self) -> AttackStage | None:
+        return self._branch_stage
+
+    @branch_stage.setter
+    def branch_stage(self, value: AttackStage | None):
+        self._branch_stage = value
+    
+    @property
+    def sequence_fail_node(self) -> Node | None:
+        return self._sequence_fail_node
+
+    @sequence_fail_node.setter
+    def sequence_fail_node(self, value: Node | None):
+        self._sequence_fail_node = value
+    
+    @property
+    def roll_node(self) -> Node:
+        return self._roll_node
+
+    @property
+    def success_node(self) -> Node:
+        return self._success_node
 
     @property
     def reroll_node(self) -> Node:
@@ -142,3 +165,7 @@ class AttackStage:
     @strategy.setter
     def strategy(self, value: AttackStageStrategy):
         self._strategy = value
+
+class HitStage(AttackStage):
+    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False, sequence_fail_node: Node | None = None):
+        super().__init__(damage, strategy, extra_die, sequence_fail_node)

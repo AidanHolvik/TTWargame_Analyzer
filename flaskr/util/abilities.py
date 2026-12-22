@@ -26,6 +26,7 @@ class AbilityID(Enum):
     FNP_ON_PSYCHIC = 17
     FNP_ON_MORTAL_WOUNDS = 18
     RESIST_STRONG_ATTACKS = 19
+    CRITICAL_HIT_ON_X = 20
 
 
 class AbilityEnum(Enum,ABC):
@@ -49,6 +50,7 @@ class ModelAbilityType(AbilityEnum):
     FNP_ON_PSYCHIC = AbilityID.FNP_ON_PSYCHIC.value
     FNP_ON_MORTAL_WOUNDS = AbilityID.FNP_ON_MORTAL_WOUNDS.value
     RESIST_STRONG_ATTACKS = AbilityID.RESIST_STRONG_ATTACKS.value
+    CRITICAL_HIT_ON_X = AbilityID.CRITICAL_HIT_ON_X.value
 
     def __str__(self):
         match self:
@@ -62,6 +64,8 @@ class ModelAbilityType(AbilityEnum):
                 return "FEEL NO PAIN against mortal wounds"
             case ModelAbilityType.RESIST_STRONG_ATTACKS:
                 return "-1 to wound rolls when STRENGTH > TOUGHNESS"
+            case ModelAbilityType.CRITICAL_HIT_ON_X:
+                return "crit on hit rolls of X or higher"
             case _:
                 return "ERROR"
 
@@ -81,6 +85,8 @@ class ModelAbilityType(AbilityEnum):
             case ModelAbilityType.FNP_ON_PSYCHIC:
                 return 1
             case ModelAbilityType.FNP_ON_MORTAL_WOUNDS:
+                return 1
+            case ModelAbilityType.CRITICAL_HIT_ON_X:
                 return 1
             case _:
                 return 0

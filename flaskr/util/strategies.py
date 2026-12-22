@@ -3,6 +3,10 @@ from copy import copy
 from operator import ge
 from typing import Any
 from numbers import Number
+from .markov import Node, AttackStage
+
+def threshold_to_odds(value: Number) -> float:
+    return (7 - value) / 6
 
 class Strategy(ABC):
     @abstractmethod
@@ -19,13 +23,25 @@ class ConditionalValueStrategy(ValueStrategy):
     def condition(self, **data) -> bool:
         raise NotImplementedError(self.__class__.__name__ + " must implement condition(self, **data) -> bool")
 
+
+# Classes for constraining strategies to the appropriate attack stage
+class OnCritStrategy(Strategy):
+    pass
+
+class OnSuccessStrategy(Strategy):
+    pass
+
+class OnFailStrategy(Strategy):
+    pass
+
+
 class AttackStageStrategy:
     def __init__(self):
-        self._crit_odds_strategies = None
-        self._success_odds_strategies = None
-        self._on_crit_strategies = None
-        self._on_success_strategies = None
-        self._on_fail_strategies = None
+        self._crit_odds_strategies = CritOddsStrategies()
+        self._success_odds_strategies = SuccessOddsStrategies()
+        self._on_crit_strategies = OnCritStrategies()
+        self._on_success_strategies = OnSuccessStrategies()
+        self._on_fail_strategies = OnFailStrategies()
 
         self._success_odds = -1.0
         self._crit_odds = -1.0
@@ -34,42 +50,22 @@ class AttackStageStrategy:
     @property
     def crit_odds_strategies(self):
         return self._crit_odds_strategies
-    
-    @crit_odds_strategies.setter
-    def crit_odds_strategies(self, strategy: CritOddsStrategies):
-        self._crit_odds_strategies = strategy
 
     @property
     def success_odds_strategies(self):
         return self._success_odds_strategies
 
-    @success_odds_strategies.setter
-    def success_odds_strategies(self, strategy: SuccessOddsStrategies):
-        self._success_odds_strategies = strategy
-
     @property
     def on_crit_strategies(self):
         return self._on_crit_strategies
-
-    @on_crit_strategies.setter
-    def on_crit_strategies(self, strategy: OnCritStrategies):
-        self._on_crit_strategies = strategy
 
     @property
     def on_success_strategies(self):
         return self._on_success_strategies
 
-    @on_success_strategies.setter
-    def on_success_strategies(self, strategy: OnSuccessStrategies):
-        self._on_success_strategies = strategy
-
     @property
     def on_fail_strategies(self):
         return self._on_fail_strategies
-
-    @on_fail_strategies.setter
-    def on_fail_strategies(self, strategy: OnFailStrategies):
-        self._on_fail_strategies = strategy
 
     # Other Methods
     def crit_odds(self, data) -> float: # maybe different return type
@@ -203,18 +199,20 @@ class SuccessOddsStrategies(ValueStrategy):
 
 class CritOddsStrategies(ValueStrategy):
     def __init__(self):
-        self._base_odds_strategy = BaseRollThreshold(6)
+        self._threshold = 6
         self._conditional_odds_strategy = None
 
-    # Properties
-
     @property
-    def base_odds_strategy(self):
-        return self._base_odds_strategy
+    def threshold(self):
+        return self._threshold
 
-    @base_odds_strategy.setter
-    def base_odds_strategy(self, strategy: ValueStrategy):
-        self._base_odds_strategy = strategy
+    @threshold.setter
+    def threshold(self, value: int):
+        if value < 1:
+            value = 1
+        elif value > 6:
+            value = 6
+        self._threshold = value
 
     @property
     def conditional_odds_strategy(self):
@@ -223,6 +221,16 @@ class CritOddsStrategies(ValueStrategy):
     @conditional_odds_strategy.setter
     def conditional_odds_strategy(self, strategy: ConditionalValueStrategy | None):
         self._conditional_odds_strategy = strategy
+    
+    def execute(self):
+        raise NotImplementedError(self.__class__.__name__ + " must implement execute()")
+
+        threshold = self.threshold
+        if self.conditional_odds_strategy is not None:
+            # TODO: apply conditional odds strategy to adjust threshold
+            pass
+
+        return threshold_to_odds(threshold)
 
 
 class OnSuccessStrategies:
@@ -234,7 +242,7 @@ class OnSuccessStrategies:
         return self._dest_strategy
 
     @dest_strategy.setter
-    def dest_strategy(self, strategy: Strategy):
+    def dest_strategy(self, strategy: OnSuccessStrategy):
         self._dest_strategy = strategy
 
     def execute(self, data):
@@ -244,22 +252,22 @@ class OnSuccessStrategies:
             return self._dest_strategy.execute(data)
 
 class OnFailStrategies:
-    def __init__(self):
-        self._dest_strategy = None
+    def __init__(self, current_stage: AttackStage):
+        self._base_strategy = DefaultOnFailStrategy(current_stage)
 
     @property
-    def dest_strategy(self):
-        return self._dest_strategy
+    def base_strategy(self):
+        return self._base_strategy
 
-    @dest_strategy.setter
-    def dest_strategy(self, strategy: Strategy):
-        self._dest_strategy = strategy
+    @base_strategy.setter
+    def base_strategy(self, strategy: OnFailStrategy):
+        self._base_strategy = strategy
 
     def execute(self, data):
-        if self._dest_strategy is None:
-            raise ValueError("OnFail destination strategy not set")
+        if self._base_strategy is None:
+            raise ValueError("OnFail base strategy not set")
         else:
-            return self._dest_strategy.execute(data)
+            return self._base_strategy.execute()
 
 class OnCritStrategies:
     def __init__(self):
@@ -269,7 +277,7 @@ class OnCritStrategies:
     def strategies(self):
         return copy(self._strategies)
 
-    def add_strategy(self, strategy: Strategy):
+    def add_strategy(self, strategy: OnCritStrategy):
         self._strategies.append(strategy)
     
     def clear_strategies(self):
@@ -284,15 +292,139 @@ class OnCritStrategies:
         return results
 
 
-# Strategy implementations
+# Attacks Roll Strategies?
+class AttacksStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        return value if value > 1 else 1
+
+# Hit Roll Strategies
+class HitRollModifierCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        if value > 1:
+            value = 1
+        elif value < -1:
+            value = -1
+        return value
+
+class SkillStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        if value > 6:
+            value = 6
+        elif value < 2:
+            value = 2
+        return value
+
+class HitThresholdCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        if value > 6:
+            value = 6
+        elif value < 2:
+            value = 2
+        return value
 
 
-# ValueStrategy implementations
+# Wound Roll Strategies
+class WoundRollModifierCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        if value > 1:
+            value = 1
+        elif value < -1:
+            value = -1
+        return value
+
+class ToughnessStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        return value if value > 1 else 1
+
+class StrengthStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        return value if value > 1 else 1
+
+
+# Save Roll Strategies
+class ApStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        return value if value > 0 else 0
+
+class SaveThresholdCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        if value > 7:
+            value = 7
+        elif value < 2:
+            value = 2
+        return value
+
+
+# Damage Roll Strategies
+class DamageStatCap(ValueStrategy):
+    def __init__(self):
+        pass
+
+    def execute(self, value: int):
+        return value if value > 1 else 1
+
+# Generic Strategies
 class BaseRollThreshold(ValueStrategy):
-    def __init__(self, value: int):
-        self._value = value
+    def __init__(self, threshold: int):
+        if threshold < 1:
+            self.threshold = 1
+        elif threshold > 6:
+            self.threshold = 6
+        else:
+            self.threshold = threshold
 
-    def execute(self, **data):
-        return self._value
+    def execute(self):
+        return self.threshold
 
-# ConditionalValueStrategy implementations
+# Stage Transition Strategies
+
+class DefaultOnSuccessStrategy(OnSuccessStrategy):
+    def __init__(self, stage: AttackStage):
+        self._stage = stage
+
+    def execute(self):
+        self._stage.success_node.add_child(self._stage.next_stage.roll_node, 1.0)
+
+class DefaultOnCritStrategy(OnCritStrategy):
+    def __init__(self, stage: AttackStage):
+        self._stage = stage
+
+    def execute(self):
+        self._stage.crit_node.add_child(self._stage.next_stage.roll_node, 1.0)
+
+class DefaultOnFailStrategy(OnFailStrategy):
+    def __init__(self, stage: AttackStage):
+        self._stage = stage
+
+    def execute(self):
+        self._stage.fail_node.add_child(self._stage.sequence_fail_node, 1.0)
+
+
+
