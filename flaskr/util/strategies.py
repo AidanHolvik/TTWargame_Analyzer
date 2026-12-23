@@ -5,8 +5,27 @@ from typing import Any
 from numbers import Number
 from .markov import Node, AttackStage
 
-def threshold_to_odds(value: Number) -> float:
-    return (7 - value) / 6
+
+def threshold_to_odds(lower: Number | None = None, upper: Number | None = None, num_sides: int = 6) -> float:
+    """Convert threshold values to odds.
+
+    Args:
+        lower (Number | None): The lower threshold value (inclusive).
+        upper (Number | None): The upper threshold value (exclusive).
+        num_sides (int): The number of sides on the die (default is 6).
+
+    Returns:
+        float: The calculated odds based on the thresholds.
+    """
+    if num_sides <= 0:
+        return 0.0
+
+    upper_cap = min(num_sides + 1, upper) if upper is not None else num_sides + 1
+    lower_cap = lower if lower is not None else 1
+
+    range = max(0, upper_cap - lower_cap)
+
+    return range / num_sides
 
 class Strategy(ABC):
     @abstractmethod
@@ -68,6 +87,8 @@ class AttackStageStrategy:
         return self._on_fail_strategies
 
     # Other Methods
+
+
     def crit_odds(self, data) -> float: # maybe different return type
         if self.crit_odds_strategies is None:
             return 0.0
@@ -230,7 +251,7 @@ class CritOddsStrategies(ValueStrategy):
             # TODO: apply conditional odds strategy to adjust threshold
             pass
 
-        return threshold_to_odds(threshold)
+        return threshold
 
 
 class OnSuccessStrategies:
