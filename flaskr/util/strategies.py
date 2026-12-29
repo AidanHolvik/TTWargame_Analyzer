@@ -1,10 +1,18 @@
 from abc import ABC, abstractmethod
-from copy import copy
-from operator import ge
 from typing import Any
 from numbers import Number
 from .markov import Node, AttackStage
 
+from warnings import warn
+
+from enum import Enum, auto
+
+class Stage(Enum):
+    HIT = auto()
+    WOUND = auto()
+    SAVE = auto()
+    DAMAGE = auto()
+    FNP = auto()
 
 def threshold_to_odds(lower: Number | None = None, upper: Number | None = None, num_sides: int = 6) -> float:
     """Convert threshold values to odds.
@@ -54,10 +62,21 @@ class OnFailStrategy(Strategy):
     pass
 
 
-class AttackStageStrategy:
+class AttackStageStrategies(ABC):
     def __init__(self):
         self._crit_odds_strategies = CritOddsStrategies()
-        self._success_odds_strategies = SuccessOddsStrategies()
+        # match stage:
+        #     case Stage.HIT:
+        #         self._success_odds_strategies = HitOddsStrategies()
+        #     case Stage.WOUND:
+        #         self._success_odds_strategies = WoundOddsStrategies()
+        #     case Stage.SAVE:
+        #         self._success_odds_strategies = SaveOddsStrategies()
+        #     case Stage.FNP:
+        #         self._success_odds_strategies = FnpOddsStrategies()
+        #     case _:
+        #         self._success_odds_strategies = SuccessOddsStrategies()
+
         self._on_crit_strategies = OnCritStrategies()
         self._on_success_strategies = OnSuccessStrategies()
         self._on_fail_strategies = OnFailStrategies()
@@ -88,17 +107,18 @@ class AttackStageStrategy:
 
     # Other Methods
 
-
-    def crit_odds(self, data) -> float: # maybe different return type
+    def crit_odds(self, data) -> float:
         if self.crit_odds_strategies is None:
             return 0.0
         self._crit_odds = self._crit_odds_strategies.execute(data)
+        warn(f'{self.__class__.__name__}.crit_odds(self, data)\t\tTODO: link nodes based on calculated odds?')
         return self._crit_odds
     
     def success_odds(self, data) -> float:
         if self.success_odds_strategies is None:
             return 0.0
         self._success_odds = self._success_odds_strategies.execute(data)
+        warn(f'{self.__class__.__name__}.success_odds(self, data)\t\tTODO: link nodes based on calculated odds?')
         return self._success_odds
 
     def fail_odds(self, critData, successData) -> float:
@@ -106,6 +126,7 @@ class AttackStageStrategy:
             self._crit_odds = self.crit_odds(critData)
         if self._success_odds < 0:
             self._success_odds = self.success_odds(successData)
+        warn(f'{self.__class__.__name__}.fail_odds(self, critData, successData)\t\tTODO: link nodes based on calculated odds?')
         return 1.0 - (self._success_odds + self._crit_odds)
 
     def on_crit(self, data):
@@ -123,35 +144,40 @@ class AttackStageStrategy:
             return None
         return self._on_fail_strategies.execute(data)
 
-class SuccessOddsStrategies(ValueStrategy):
+class HitStageStrategies(AttackStageStrategies):
     def __init__(self):
-        self._stat_modifier = 0
+        super().__init__()
+        self._success_odds_strategies = HitSuccessOddsStrategies()
+
+class WoundStageStrategies(AttackStageStrategies):
+    def __init__(self):
+        super().__init__()
+        self._success_odds_strategies = WoundSuccessOddsStrategies()
+
+class SaveStageStrategies(AttackStageStrategies):
+    def __init__(self):
+        super().__init__()
+        self._success_odds_strategies = SaveSuccessOddsStrategies()
+
+class DamageStageStrategies(AttackStageStrategies):
+    def __init__(self):
+        raise NotImplementedError(self.__class__.__name__ + " must implement __init__()")
+
+
+class SuccessOddsStrategies(ValueStrategy, ABC):
+    def __init__(self):
         self._roll_modifier = 0
-        self.ignore_negative_stat_mods = False
         self.ignore_negative_roll_mods = False
         
         self._base_odds_strategy = None
-        self._stat_modifier_strategies = []
         self._roll_modifier_strategies = []
         self._apply_modifiers_strategy = None
         self._result_cap_strategy = None
 
     # Properties
     @property
-    def stat_modifier(self):
-        return self._stat_modifier
-
-    @property
     def roll_modifier(self):
         return self._roll_modifier
-
-    @property
-    def ignore_negative_stat_mods(self):
-        return self._ignore_negative_stat_mods
-
-    @ignore_negative_stat_mods.setter
-    def ignore_negative_stat_mods(self, value: bool):
-        self._ignore_negative_stat_mods = value
 
     @property
     def ignore_negative_roll_mods(self):
@@ -168,20 +194,10 @@ class SuccessOddsStrategies(ValueStrategy):
     @base_odds_strategy.setter
     def base_odds_strategy(self, strategy: ValueStrategy):
         self._base_odds_strategy = strategy
-    
-    @property
-    def stat_modifier_strategies(self):
-        return copy(self._stat_modifier_strategies)
-
-    def append_stat_modifier_strategy(self, strategy: ValueStrategy):
-        self._stat_modifier_strategies.append(strategy)
-    
-    def clear_stat_modifier_strategies(self):
-        self._stat_modifier_strategies.clear()
 
     @property
     def roll_modifier_strategies(self):
-        return copy(self._roll_modifier_strategies)
+        return self._roll_modifier_strategies.copy()
 
     def append_roll_modifier_strategy(self, strategy: ValueStrategy):
         self._roll_modifier_strategies.append(strategy)
@@ -218,6 +234,130 @@ class SuccessOddsStrategies(ValueStrategy):
         # for each strategy in stat_modifier_strategies, apply it to calculate stat_modifier, ignoring negative modifiers if ignore_negative_stat_mods is True
         # for each strategy in roll_modifier_strategies, apply it to calculate roll_modifier, ignoring negative modifiers if ignore_negative_roll_mods is True
 
+class HitSuccessOddsStrategies(SuccessOddsStrategies):
+    def __init__(self):
+        super().__init__()
+        self._skill_modifier = 0
+        self._ignore_negative_skill_mods = False
+        self._skill_modifier_strategies = []
+    
+    def cap_skill(skill: int) -> int:
+        """Constrains the WS/BS stats to the valid range of (1,6].
+        
+        Args:
+            skill (int): The skill value to be constrained.
+        
+        Returns:
+            int: The constrained skill value within the range (1,6].
+        
+        Rules:
+            [2.2.1]
+                After all modifiers have been applied:
+                    - WS cannot be 1+ (or better) or 7+ (or worse)
+                    - BS cannot be 1+ (or better) or 7+ (or worse)
+        """
+        if skill <= 1:
+            return 2
+        elif skill > 6:
+            return 6
+        return skill
+
+    @property
+    def skill_modifier(self):
+        return self._skill_modifier
+    
+    @skill_modifier.setter
+    def skill_modifier(self, value: int):
+        self._skill_modifier = value
+
+    @property
+    def ignore_negative_skill_mods(self):
+        return self._ignore_negative_skill_mods
+
+    @ignore_negative_skill_mods.setter
+    def ignore_negative_skill_mods(self, value: bool):
+        self._ignore_negative_skill_mods = value
+
+    @property
+    def skill_modifier_strategies(self):
+        return self._skill_modifier_strategies.copy()
+
+    def add_skill_modifier_strategy(self, strategy: ValueStrategy):
+        self._skill_modifier_strategies.append(strategy)
+    
+    def clear_skill_modifier_strategies(self):
+        self._skill_modifier_strategies.clear()
+    
+
+
+    
+class WoundSuccessOddsStrategies(SuccessOddsStrategies):
+    def __init__(self):
+        super().__init__()
+        self._strength_modifier = 0
+        self._ignore_negative_strength_mods = False
+        self._strength_modifier_strategies = []
+        self._toughness_modifier = 0
+        self._ignore_negative_toughness_mods = False
+        self._toughness_modifier_strategies = []
+
+    @property
+    def strength_modifier(self):
+        return self._strength_modifier
+
+    @strength_modifier.setter
+    def strength_modifier(self, value: int):
+        self._strength_modifier = value
+
+    @property
+    def ignore_negative_strength_mods(self):
+        return self._ignore_negative_strength_mods
+
+    @ignore_negative_strength_mods.setter
+    def ignore_negative_strength_mods(self, value: bool):
+        self._ignore_negative_strength_mods = value
+
+    @property
+    def strength_modifier_strategies(self):
+        return self._strength_modifier_strategies.copy()
+
+    def add_strength_modifier_strategy(self, strategy: ValueStrategy):
+        self._strength_modifier_strategies.append(strategy)
+
+    def clear_strength_modifier_strategies(self):
+        self._strength_modifier_strategies.clear()
+
+    @property
+    def toughness_modifier(self):
+        return self._toughness_modifier
+
+    @toughness_modifier.setter
+    def toughness_modifier(self, value: int):
+        self._toughness_modifier = value
+
+    @property
+    def ignore_negative_toughness_mods(self):
+        return self._ignore_negative_toughness_mods
+
+    @ignore_negative_toughness_mods.setter
+    def ignore_negative_toughness_mods(self, value: bool):
+        self._ignore_negative_toughness_mods = value
+
+    @property
+    def toughness_modifier_strategies(self):
+        return self._toughness_modifier_strategies.copy()
+
+    def add_toughness_modifier_strategy(self, strategy: ValueStrategy):
+        self._toughness_modifier_strategies.append(strategy)
+
+    def clear_toughness_modifier_strategies(self):
+        self._toughness_modifier_strategies.clear()
+
+class SaveSuccessOddsStrategies(SuccessOddsStrategies):
+    def __init__(self):
+        raise NotImplementedError(self.__class__.__name__ + " must implement __init__()")
+
+
 class CritOddsStrategies(ValueStrategy):
     def __init__(self):
         self._threshold = 6
@@ -244,12 +384,10 @@ class CritOddsStrategies(ValueStrategy):
         self._conditional_odds_strategy = strategy
     
     def execute(self):
-        raise NotImplementedError(self.__class__.__name__ + " must implement execute()")
-
         threshold = self.threshold
         if self.conditional_odds_strategy is not None:
+            raise NotImplementedError(self.__class__.__name__ + ".execute() must execute conditional odds strategy")
             # TODO: apply conditional odds strategy to adjust threshold
-            pass
 
         return threshold
 
@@ -296,7 +434,7 @@ class OnCritStrategies:
 
     @property
     def strategies(self):
-        return copy(self._strategies)
+        return self._strategies.copy()
 
     def add_strategy(self, strategy: OnCritStrategy):
         self._strategies.append(strategy)

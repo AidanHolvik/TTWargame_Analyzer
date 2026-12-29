@@ -3,7 +3,7 @@ from numpy import ndarray
 from scipy.fft import rfft, irfft, next_fast_len
 from abc import ABC, abstractmethod
 
-from flaskr.util.strategies import AttackStageStrategy
+from flaskr.util.strategies import AttackStageStrategies
 
 
 # Classes for representing a Markov tree
@@ -97,7 +97,7 @@ class DamageNode(AbstractNode):
 #         self.core_attacks = weapon["attacks"]
 
 class AttackStage:
-    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False, sequence_fail_node: Node | None = None):
+    def __init__(self, damage: int | tuple[int, int, int], extra_die: bool = False, sequence_fail_node: Node | None = None):
         self._next_stage = None
         self._branch_stage = None
         self._sequence_fail_node = sequence_fail_node
@@ -107,7 +107,7 @@ class AttackStage:
         self._success_node = Node()
         self._crit_node = Node()
 
-        self._strategy = strategy
+        self._strategy = AttackStageStrategies()
         self._extra_die = extra_die
     
     @property
@@ -159,13 +159,13 @@ class AttackStage:
         return self._extra_die
     
     @property
-    def strategy(self) -> AttackStageStrategy:
+    def strategy(self) -> AttackStageStrategies:
         return self._strategy
     
     @strategy.setter
-    def strategy(self, value: AttackStageStrategy):
+    def strategy(self, value: AttackStageStrategies):
         self._strategy = value
 
 class HitStage(AttackStage):
-    def __init__(self, damage: int | tuple[int, int, int], strategy: AttackStageStrategy, extra_die: bool = False, sequence_fail_node: Node | None = None):
-        super().__init__(damage, strategy, extra_die, sequence_fail_node)
+    def __init__(self, damage: int | tuple[int, int, int], extra_die: bool = False, sequence_fail_node: Node | None = None):
+        super().__init__(damage, extra_die, sequence_fail_node)
